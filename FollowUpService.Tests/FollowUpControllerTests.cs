@@ -69,4 +69,22 @@ public class FollowUpControllerTests
         // Assert
         Assert.IsType<NotFoundObjectResult>(result);
     }
+    
+    [Fact]
+    public void SendNudge_ReturnsBadRequest_WhenMessageIsEmpty()
+    {
+        // Arrange
+        var controller = new FollowUpController();
+        var memberId = Guid.NewGuid();
+        var trainerId = Guid.NewGuid();
+        var created = (CreatedAtActionResult)controller.RegisterInactive(
+            new InactiveMemberRequest(memberId, trainerId, 14));
+        var followUpCase = (FollowUpCase)created.Value!;
+
+        // Act
+        var result = controller.SendNudge(followUpCase.Id, new NudgeRequest("   "));
+
+        // Assert
+        Assert.IsType<BadRequestObjectResult>(result);
+    }
 }
