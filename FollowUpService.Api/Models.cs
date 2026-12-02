@@ -7,6 +7,6 @@ public class FollowUpCase
     public Guid TrainerId { get; set; }
     public int InactiveDays { get; set; }
     public string Status { get; set; } = "Pending"; 
-    public string NudgeMessage { get; set; }
+    public string? NudgeMessage { get; set; }
     public DateTime CreatedAt  { get; set; } = DateTime.UtcNow;
 }
