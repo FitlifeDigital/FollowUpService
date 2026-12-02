@@ -40,6 +40,12 @@ public class FollowUpController : ControllerBase
     [HttpPost("{id:guid}/nudge")]
     public IActionResult SendNudge(Guid id, [FromBody] NudgeRequest request)
     {
+        
+        if (string.IsNullOrWhiteSpace(request.Message))
+        {
+            return BadRequest("Nudge message cannot be empty.");
+        }
+        
         var followUp = Cases.FirstOrDefault(c => c.Id == id);
         if (followUp is null)
             return NotFound("Opfølgningssag ikke fundet.");
