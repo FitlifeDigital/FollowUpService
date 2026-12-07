@@ -1,0 +1,27 @@
+@host = http://localhost:5000
+@memberId = 11111111-1111-1111-1111-111111111111
+@trainerId = 22222222-2222-2222-2222-222222222222
+
+### 1. Registrer inaktivt medlem
+POST {{host}}/api/followups/inactive
+Content-Type: application/json
+
+{
+  "memberId": "{{memberId}}",
+  "trainerId": "{{trainerId}}",
+  "inactiveDays": 14
+}
+
+### 2. Træneren henter sin liste
+GET {{host}}/api/followups/trainer/{{trainerId}}
+
+### 3. Træneren sender et skub (erstat id med svaret fra test 1)
+POST {{host}}/api/followups/e3a60058-1f30-437b-9f56-2ad45d9962cd/nudge
+Content-Type: application/json
+
+{
+  "message": "Hej! Vi savner dig i centret - skal vi booke en hurtig træning?"
+}
+
+### 4. Medlemmet henter sine beskeder
+GET {{host}}/api/followups/member/{{memberId}}
