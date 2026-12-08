@@ -21,7 +21,7 @@ public class FollowUpControllerTests
         var memberId = Guid.NewGuid();
         var trainerId = Guid.NewGuid();
         var fakeClient = new FakeMemberServiceClient(new MemberInfo(memberId, "Theis", trainerId, HasConsent: true));
-        var controller = new FollowUpController(fakeClient);
+        var controller = new FollowUpController(fakeClient, new InMemoryFollowUpStore());
 
         var createResult = await controller.RegisterInactive(new InactiveMemberRequest(memberId, 14), CancellationToken.None);
         var listResult = controller.GetForTrainer(trainerId);
@@ -45,7 +45,7 @@ public class FollowUpControllerTests
         var memberId = Guid.NewGuid();
         var trainerId = Guid.NewGuid();
         var fakeClient = new FakeMemberServiceClient(new MemberInfo(memberId, "Mikkel", trainerId, HasConsent: false));
-        var controller = new FollowUpController(fakeClient);
+        var controller = new FollowUpController(fakeClient, new InMemoryFollowUpStore());
 
         var result = await controller.RegisterInactive(new InactiveMemberRequest(memberId, 14), CancellationToken.None);
 
@@ -56,7 +56,7 @@ public class FollowUpControllerTests
     public async Task RegisterInactive_ReturnsNotFound_WhenMemberDoesNotExist()
     {
         var fakeClient = new FakeMemberServiceClient(null);
-        var controller = new FollowUpController(fakeClient);
+        var controller = new FollowUpController(fakeClient, new InMemoryFollowUpStore());
 
         var result = await controller.RegisterInactive(new InactiveMemberRequest(Guid.NewGuid(), 14), CancellationToken.None);
 
@@ -69,7 +69,7 @@ public class FollowUpControllerTests
         var memberId = Guid.NewGuid();
         var trainerId = Guid.NewGuid();
         var fakeClient = new FakeMemberServiceClient(new MemberInfo(memberId, "Theis", trainerId, HasConsent: true));
-        var controller = new FollowUpController(fakeClient);
+        var controller = new FollowUpController(fakeClient, new InMemoryFollowUpStore());
 
         var created = (CreatedAtActionResult)await controller.RegisterInactive(
             new InactiveMemberRequest(memberId, 10), CancellationToken.None);
@@ -91,7 +91,7 @@ public class FollowUpControllerTests
     [TestMethod]
     public void SendNudge_ReturnsNotFound_WhenIdDoesNotExist()
     {
-        var controller = new FollowUpController(new FakeMemberServiceClient(null));
+        var controller = new FollowUpController(new FakeMemberServiceClient(null), new InMemoryFollowUpStore());
 
         var result = controller.SendNudge(Guid.NewGuid(), new NudgeRequest("Hej!"));
 
@@ -104,7 +104,7 @@ public class FollowUpControllerTests
         var memberId = Guid.NewGuid();
         var trainerId = Guid.NewGuid();
         var fakeClient = new FakeMemberServiceClient(new MemberInfo(memberId, "Theis", trainerId, HasConsent: true));
-        var controller = new FollowUpController(fakeClient);
+        var controller = new FollowUpController(fakeClient, new InMemoryFollowUpStore());
         var created = (CreatedAtActionResult)await controller.RegisterInactive(
             new InactiveMemberRequest(memberId, 14), CancellationToken.None);
         var followUpCase = (FollowUpCase)created.Value!;

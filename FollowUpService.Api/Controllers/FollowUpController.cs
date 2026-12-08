@@ -6,12 +6,8 @@ namespace FollowUpService.Api.Controllers;
 
 [ApiController]
 [Route("api/followups")]
-public class FollowUpController(IMemberServiceClient memberServiceClient) : ControllerBase
+public class FollowUpController(IMemberServiceClient memberServiceClient, IFollowUpStore store) : ControllerBase
 {
-    // Midlertidig in-memory liste, så vi kan teste uden database
-    private static readonly List<FollowUpCase> Cases = new();
-
-    // 1. Modtager besked om inaktivt medlem og slår træner + samtykke op i MemberService
     [HttpPost("inactive")]
     public async Task<IActionResult> RegisterInactive([FromBody] InactiveMemberRequest request, CancellationToken ct)
     {
@@ -30,29 +26,24 @@ public class FollowUpController(IMemberServiceClient memberServiceClient) : Cont
             InactiveDays = request.InactiveDays
         };
 
-        Cases.Add(newCase);
+        store.Add(newCase);
         return CreatedAtAction(nameof(GetForTrainer), new { trainerId = newCase.TrainerId }, newCase);
     }
 
-    // 2. Trænerens liste: "Trænger til et skub"
     [HttpGet("trainer/{trainerId:guid}")]
     public IActionResult GetForTrainer(Guid trainerId)
     {
-        var pendingCases = Cases
-            .Where(c => c.TrainerId == trainerId && c.Status == "Pending")
-            .ToList();
-
+        var pendingCases = store.GetPendingForTrainer(trainerId);
         return Ok(pendingCases);
     }
 
-    // 3. Træneren sender et skub til medlemmet
     [HttpPost("{id:guid}/nudge")]
     public IActionResult SendNudge(Guid id, [FromBody] NudgeRequest request)
     {
         if (string.IsNullOrWhiteSpace(request.Message))
             return BadRequest("Nudge message cannot be empty.");
 
-        var followUp = Cases.FirstOrDefault(c => c.Id == id);
+        var followUp = store.GetById(id);
         if (followUp is null)
             return NotFound("Opfølgningssag ikke fundet.");
 
@@ -62,14 +53,10 @@ public class FollowUpController(IMemberServiceClient memberServiceClient) : Cont
         return Ok(followUp);
     }
 
-    // 4. Medlemmet henter sine beskeder i appen
     [HttpGet("member/{memberId:guid}")]
     public IActionResult GetForMember(Guid memberId)
     {
-        var memberNudges = Cases
-            .Where(c => c.MemberId == memberId && c.Status == "NudgeSent")
-            .ToList();
-
+        var memberNudges = store.GetNudgesForMember(memberId);
         return Ok(memberNudges);
     }
 }
