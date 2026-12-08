@@ -1,23 +1,32 @@
 using FollowUpService.Api.Models;
+using FollowUpService.Api.Services;
 using Microsoft.AspNetCore.Mvc;
 
 namespace FollowUpService.Api.Controllers;
 
 [ApiController]
 [Route("api/followups")]
-public class FollowUpController : ControllerBase
+public class FollowUpController(IMemberServiceClient memberServiceClient) : ControllerBase
 {
     // Midlertidig in-memory liste, så vi kan teste uden database
     private static readonly List<FollowUpCase> Cases = new();
 
-    // 1. Modtager besked om inaktivt medlem
+    // 1. Modtager besked om inaktivt medlem og slår træner + samtykke op i MemberService
     [HttpPost("inactive")]
-    public IActionResult RegisterInactive([FromBody] InactiveMemberRequest request)
+    public async Task<IActionResult> RegisterInactive([FromBody] InactiveMemberRequest request, CancellationToken ct)
     {
+        var member = await memberServiceClient.GetMemberAsync(request.MemberId, ct);
+
+        if (member is null)
+            return NotFound("Medlemmet blev ikke fundet i MemberService.");
+
+        if (!member.HasConsent)
+            return BadRequest("Medlemmet har ikke givet samtykke til aktivitetsdeling.");
+
         var newCase = new FollowUpCase
         {
-            MemberId = request.MemberId,
-            TrainerId = request.TrainerId,
+            MemberId = member.Id,
+            TrainerId = member.TrainerId,
             InactiveDays = request.InactiveDays
         };
 
@@ -40,12 +49,9 @@ public class FollowUpController : ControllerBase
     [HttpPost("{id:guid}/nudge")]
     public IActionResult SendNudge(Guid id, [FromBody] NudgeRequest request)
     {
-        
         if (string.IsNullOrWhiteSpace(request.Message))
-        {
             return BadRequest("Nudge message cannot be empty.");
-        }
-        
+
         var followUp = Cases.FirstOrDefault(c => c.Id == id);
         if (followUp is null)
             return NotFound("Opfølgningssag ikke fundet.");
@@ -66,13 +72,7 @@ public class FollowUpController : ControllerBase
 
         return Ok(memberNudges);
     }
-    
-    
 }
 
-
-
-public record InactiveMemberRequest(Guid MemberId, Guid TrainerId, int InactiveDays);
+public record InactiveMemberRequest(Guid MemberId, int InactiveDays);
 public record NudgeRequest(string Message);
-
-
