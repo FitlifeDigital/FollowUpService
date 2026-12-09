@@ -1,90 +1,116 @@
 ﻿using FollowUpService.Api.Controllers;
 using FollowUpService.Api.Models;
+using FollowUpService.Api.Services;
 using Microsoft.AspNetCore.Mvc;
-using Xunit;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace FollowUpService.Tests;
 
+[TestClass]
 public class FollowUpControllerTests
 {
-    [Fact]
-    public void RegisterInactive_CreatesPendingCase_AndShowsOnTrainerList()
+    private class FakeMemberServiceClient(MemberInfo? memberToReturn) : IMemberServiceClient
     {
-        // Arrange
-        var controller = new FollowUpController();
-        var memberId = Guid.NewGuid();
-        var trainerId = Guid.NewGuid();
-        var request = new InactiveMemberRequest(memberId, trainerId, 14);
-
-        // Act
-        var createResult = controller.RegisterInactive(request);
-        var listResult = controller.GetForTrainer(trainerId);
-
-        // Assert
-        var created = Assert.IsType<CreatedAtActionResult>(createResult);
-        var createdCase = Assert.IsType<FollowUpCase>(created.Value);
-        Assert.Equal("Pending", createdCase.Status);
-
-        var okList = Assert.IsType<OkObjectResult>(listResult);
-        var cases = Assert.IsType<List<FollowUpCase>>(okList.Value);
-        Assert.Single(cases);
+        public Task<MemberInfo?> GetMemberAsync(Guid memberId, CancellationToken ct = default)
+            => Task.FromResult(memberToReturn);
     }
 
-    [Fact]
-    public void SendNudge_UpdatesStatus_AndDeliversMessageToMember()
+    [TestMethod]
+    public async Task RegisterInactive_CreatesPendingCase_AndShowsOnTrainerList_WhenMemberHasConsent()
     {
-        // Arrange
-        var controller = new FollowUpController();
         var memberId = Guid.NewGuid();
         var trainerId = Guid.NewGuid();
+        var fakeClient = new FakeMemberServiceClient(new MemberInfo(memberId, "Theis", trainerId, HasConsent: true));
+        var controller = new FollowUpController(fakeClient, new InMemoryFollowUpStore());
 
-        var created = (CreatedAtActionResult)controller.RegisterInactive(
-            new InactiveMemberRequest(memberId, trainerId, 10));
+        var createResult = await controller.RegisterInactive(new InactiveMemberRequest(memberId, 14), CancellationToken.None);
+        var listResult = controller.GetForTrainer(trainerId);
+
+        Assert.IsInstanceOfType(createResult, typeof(CreatedAtActionResult));
+        var created = (CreatedAtActionResult)createResult;
+        Assert.IsInstanceOfType(created.Value, typeof(FollowUpCase));
+        var createdCase = (FollowUpCase)created.Value!;
+        Assert.AreEqual("Pending", createdCase.Status);
+        Assert.AreEqual(trainerId, createdCase.TrainerId);
+
+        Assert.IsInstanceOfType(listResult, typeof(OkObjectResult));
+        var okList = (OkObjectResult)listResult;
+        var cases = (List<FollowUpCase>)okList.Value!;
+        Assert.AreEqual(1, cases.Count);
+    }
+
+    [TestMethod]
+    public async Task RegisterInactive_ReturnsBadRequest_WhenMemberHasNoConsent()
+    {
+        var memberId = Guid.NewGuid();
+        var trainerId = Guid.NewGuid();
+        var fakeClient = new FakeMemberServiceClient(new MemberInfo(memberId, "Mikkel", trainerId, HasConsent: false));
+        var controller = new FollowUpController(fakeClient, new InMemoryFollowUpStore());
+
+        var result = await controller.RegisterInactive(new InactiveMemberRequest(memberId, 14), CancellationToken.None);
+
+        Assert.IsInstanceOfType(result, typeof(BadRequestObjectResult));
+    }
+
+    [TestMethod]
+    public async Task RegisterInactive_ReturnsNotFound_WhenMemberDoesNotExist()
+    {
+        var fakeClient = new FakeMemberServiceClient(null);
+        var controller = new FollowUpController(fakeClient, new InMemoryFollowUpStore());
+
+        var result = await controller.RegisterInactive(new InactiveMemberRequest(Guid.NewGuid(), 14), CancellationToken.None);
+
+        Assert.IsInstanceOfType(result, typeof(NotFoundObjectResult));
+    }
+
+    [TestMethod]
+    public async Task SendNudge_UpdatesStatus_AndDeliversMessageToMember()
+    {
+        var memberId = Guid.NewGuid();
+        var trainerId = Guid.NewGuid();
+        var fakeClient = new FakeMemberServiceClient(new MemberInfo(memberId, "Theis", trainerId, HasConsent: true));
+        var controller = new FollowUpController(fakeClient, new InMemoryFollowUpStore());
+
+        var created = (CreatedAtActionResult)await controller.RegisterInactive(
+            new InactiveMemberRequest(memberId, 10), CancellationToken.None);
         var followUpCase = (FollowUpCase)created.Value!;
 
-        // Act
         var nudgeResult = controller.SendNudge(followUpCase.Id, new NudgeRequest("Kom ned og træn!"));
         var memberResult = controller.GetForMember(memberId);
 
-        // Assert
-        var okNudge = Assert.IsType<OkObjectResult>(nudgeResult);
-        var updatedCase = Assert.IsType<FollowUpCase>(okNudge.Value);
-        Assert.Equal("NudgeSent", updatedCase.Status);
-        Assert.Equal("Kom ned og træn!", updatedCase.NudgeMessage);
+        Assert.IsInstanceOfType(nudgeResult, typeof(OkObjectResult));
+        var updatedCase = (FollowUpCase)((OkObjectResult)nudgeResult).Value!;
+        Assert.AreEqual("NudgeSent", updatedCase.Status);
+        Assert.AreEqual("Kom ned og træn!", updatedCase.NudgeMessage);
 
-        var okMember = Assert.IsType<OkObjectResult>(memberResult);
-        var memberMessages = Assert.IsType<List<FollowUpCase>>(okMember.Value);
-        Assert.Single(memberMessages);
+        Assert.IsInstanceOfType(memberResult, typeof(OkObjectResult));
+        var memberMessages = (List<FollowUpCase>)((OkObjectResult)memberResult).Value!;
+        Assert.AreEqual(1, memberMessages.Count);
     }
 
-    [Fact]
+    [TestMethod]
     public void SendNudge_ReturnsNotFound_WhenIdDoesNotExist()
     {
-        // Arrange
-        var controller = new FollowUpController();
+        var controller = new FollowUpController(new FakeMemberServiceClient(null), new InMemoryFollowUpStore());
 
-        // Act
         var result = controller.SendNudge(Guid.NewGuid(), new NudgeRequest("Hej!"));
 
-        // Assert
-        Assert.IsType<NotFoundObjectResult>(result);
+        Assert.IsInstanceOfType(result, typeof(NotFoundObjectResult));
     }
-    
-    [Fact]
-    public void SendNudge_ReturnsBadRequest_WhenMessageIsEmpty()
+
+    [TestMethod]
+    public async Task SendNudge_ReturnsBadRequest_WhenMessageIsEmpty()
     {
-        // Arrange
-        var controller = new FollowUpController();
         var memberId = Guid.NewGuid();
         var trainerId = Guid.NewGuid();
-        var created = (CreatedAtActionResult)controller.RegisterInactive(
-            new InactiveMemberRequest(memberId, trainerId, 14));
+        var fakeClient = new FakeMemberServiceClient(new MemberInfo(memberId, "Theis", trainerId, HasConsent: true));
+        var controller = new FollowUpController(fakeClient, new InMemoryFollowUpStore());
+        var created = (CreatedAtActionResult)await controller.RegisterInactive(
+            new InactiveMemberRequest(memberId, 14), CancellationToken.None);
         var followUpCase = (FollowUpCase)created.Value!;
 
-        // Act
         var result = controller.SendNudge(followUpCase.Id, new NudgeRequest("   "));
 
-        // Assert
-        Assert.IsType<BadRequestObjectResult>(result);
+        Assert.IsInstanceOfType(result, typeof(BadRequestObjectResult));
     }
 }
